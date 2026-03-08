@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lうみねこのなく頃に2 小役カウンター</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #1a1a1a; color: #e5e7eb; font-family: sans-serif; }
+        .card { background-color: #262626; border-radius: 0.75rem; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
+        
+        .title-base { color: #ffffff; }
+        .title-na { 
+            color: #ff0000; 
+            text-shadow: 0 0 5px #ff0000, 0 0 10px #ff0000, 0 0 20px #ff0000;
+        }
+
+        .op-btn {
+            user-select: none;
+            touch-action: manipulation;
+            transition: all 0.1s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .op-btn:active { transform: scale(0.9); opacity: 0.7; }
+        
+        .table-container { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.75rem; min-width: 800px; }
+        th, td { border: 1px solid #404040; padding: 0.5rem; text-align: center; }
+        th { background-color: #333333; position: sticky; top: 0; z-index: 10; }
+        .current-val { color: #fbbf24; font-weight: bold; }
+        .highlight { background-color: rgba(251, 191, 36, 0.1); }
+        
+        .section-title { font-size: 0.7rem; color: #9ca3af; font-weight: bold; margin-bottom: 0.5rem; margin-top: 1rem; border-left: 2px solid #ef4444; padding-left: 0.5rem; }
+    </style>
+</head>
+<body class="p-4 pb-12">
+
+    <div id="main-content" class="max-w-4xl mx-auto">
+        <h1 class="text-2xl font-bold mb-6 text-center title-base">
+            Lうみねこの<span class="title-na">な</span>く頃に2 <br>
+            <span class="text-lg text-gray-400 font-normal">設定判別カウンター</span>
+        </h1>
+
+        <!-- 総回転数入力 -->
+        <div class="card p-4 mb-6 flex flex-col md:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+                <span class="text-lg font-bold text-blue-400">総回転数:</span>
+                <input type="number" id="totalG" value="0" inputmode="numeric" class="bg-gray-800 text-white text-2xl font-bold w-32 p-2 rounded border border-gray-600 focus:outline-none focus:border-blue-500">
+                <span class="text-lg">G</span>
+            </div>
+            <button id="resetAll" class="bg-red-900 hover:bg-red-800 text-white px-4 py-2 rounded text-sm font-bold active:bg-red-700">データを0に戻す</button>
+        </div>
+
+        <!-- カウントセクション -->
+        <div id="counter-sections">
+            <div class="section-title">小役・確定役</div>
+            <div id="grid-sub" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4"></div>
+
+            <div class="section-title">ボーナス・REG中揃い</div>
+            <div id="grid-bonus" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4"></div>
+
+            <div class="section-title">ボーナス終了時ロゴ</div>
+            <div id="grid-logo" class="grid grid-cols-2 gap-3 mb-4"></div>
+
+            <div class="section-title">魔女ボーナス</div>
+            <div id="grid-witch" class="grid grid-cols-2 md:grid-cols-3 gap-3 mb-8"></div>
+        </div>
+
+        <!-- 設定差テーブル -->
+        <h2 class="text-lg font-bold mb-2 text-red-400">解析値・実戦値比較</h2>
+        <div class="table-container card p-2 mb-8">
+            <table id="main-stats-table">
+                <thead>
+                    <tr>
+                        <th>項目</th>
+                        <th>設定1</th>
+                        <th>設定2</th>
+                        <th>設定3</th>
+                        <th>設定4</th>
+                        <th>設定5</th>
+                        <th class="bg-blue-900">設定6</th>
+                        <th class="bg-yellow-900">実戦値</th>
+                    </tr>
+                </thead>
+                <tbody id="stat-table-body">
+                </tbody>
+            </table>
+        </div>
+
+        <div class="card p-4 text-xs text-gray-400 space-y-2">
+            <p>※数値は自動的にブラウザに保存されます。</p>
+            <p>※各項目の「＋」で加算、「－」で減算します。</p>
+        </div>
+    </div>
+
+    <script>
+        const STORAGE_KEY = "umineko2_data_final";
+
+        // 初期データ構造
+        let data = {
+            totalG: 0,
+            counts: {
+                bb: 0, rb: 0, regSlope: 0, regFlat: 0, comBell: 0, 
+                suikaA: 0, suikaB: 0, suikaUnknown: 0,
+                coinA: 0, coinB: 0, coinC: 0, coinUnknown: 0,
+                kakuteiA: 0, kakuteiB: 0, kakuteiUnknown: 0,
+                logoS: 0, logoL: 0, witchAbs: 0, witchInf: 0, witchMir: 0
+            }
+        };
+
+        const subItems = [
+            { label: "共通ベル", key: "comBell", color: "text-yellow-400" },
+            { label: "スイカA", key: "suikaA", color: "text-green-500" },
+            { label: "スイカB", key: "suikaB", color: "text-green-700" },
+            { label: "判別不可スイカ", key: "suikaUnknown", color: "text-green-200" },
+            { label: "1枚役A", key: "coinA", color: "text-orange-300" },
+            { label: "1枚役B", key: "coinB", color: "text-orange-400" },
+            { label: "1枚役C", key: "coinC", color: "text-orange-500" },
+            { label: "判別不可1枚役", key: "coinUnknown", color: "text-orange-200" },
+            { label: "確定役A", key: "kakuteiA", color: "text-red-400" },
+            { label: "確定役B", key: "kakuteiB", color: "text-red-600" },
+            { label: "判別不可確定役", key: "kakuteiUnknown", color: "text-red-200" }
+        ];
+
+        const bonusItems = [
+            { label: "BB", key: "bb", color: "text-white" },
+            { label: "RB", key: "rb", color: "text-blue-400" },
+            { label: "REG中青7平行揃い", key: "regFlat", color: "text-cyan-600" },
+            { label: "REG中青7斜め揃い", key: "regSlope", color: "text-cyan-400" }
+        ];
+
+        const logoItems = [
+            { label: "ロゴ(小)", key: "logoS", color: "text-pink-400", type: "ratio" },
+            { label: "ロゴ(大)", key: "logoL", color: "text-pink-600", type: "ratio" }
+        ];
+
+        const witchItems = [
+            { label: "絶対の魔女", key: "witchAbs", color: "text-purple-400", border: true },
+            { label: "無限の魔女", key: "witchInf", color: "text-purple-500", border: true },
+            { label: "奇跡の魔女", key: "witchMir", color: "text-purple-600", border: true }
+        ];
+
+        const masterStats = [
+            { name: "BB合算", s1: "1/326.1", s2: "1/350.5", s3: "1/337.8", s4: "1/327.7", s5: "1/319.7", s6: "1/313.6", key: "bb" },
+            { name: "RB合算", s1: "1/397.2", s2: "1/390.1", s3: "1/381.0", s4: "1/374.5", s5: "1/366.1", s6: "1/360.1", key: "rb" },
+            { name: "ボナ合算", s1: "1/189.4", s2: "1/184.6", s3: "1/179.1", s4: "1/174.8", s5: "1/170.7", s6: "1/167.6", key: "bonusSum" },
+            { name: "ボナ合算(完走込)", s1: "1/201.5", s2: "1/196.8", s3: "1/191.4", s4: "1/187.6", s5: "1/183.7", s6: "1/180.8", key: "bonusArtSum" },
+            { name: "REG中青7平行", s1: "1/148.3", s2: "-", s3: "-", s4: "-", s5: "-", s6: "-", key: "regFlat" },
+            { name: "REG中青7斜め", s1: "1/555.4", s2: "1/474.9", s3: "1/442.8", s4: "1/300.6", s5: "1/268.6", s6: "1/258.0", key: "regSlope" },
+            { name: "共通ベル", s1: "1/29.4", s2: "-", s3: "-", s4: "-", s5: "-", s6: "-", key: "comBell" },
+            { name: "スイカA", s1: "1/161.4", s2: "-", s3: "-", s4: "-", s5: "-", s6: "-", key: "suikaA" },
+            { name: "スイカB", s1: "1/250.1", s2: "-", s3: "-", s4: "-", s5: "-", s6: "-", key: "suikaB" },
+            { name: "スイカ合成", s1: "1/98.1", s2: "-", s3: "-", s4: "-", s5: "-", s6: "-", key: "suikaSum" },
+            { name: "1枚役A", s1: "1/130.5", s2: "-", s3: "-", s4: "-", s5: "-", s6: "-", key: "coinA" },
+            { name: "1枚役B", s1: "1/102.1", s2: "-", s3: "-", s4: "-", s5: "-", s6: "-", key: "coinB" },
+            { name: "1枚役C", s1: "1/114.2", s2: "-", s3: "-", s4: "-", s5: "-", s6: "-", key: "coinC" },
+            { name: "1枚役合成", s1: "1/38.5", s2: "-", s3: "-", s4: "-", s5: "-", s6: "-", key: "coinSum" },
+            { name: "確定役A", s1: "1/16384", s2: "-", s3: "-", s4: "-", s5: "-", s6: "-", key: "kakuteiA" },
+            { name: "確定役B", s1: "1/8192", s2: "-", s3: "-", s4: "-", s5: "-", s6: "-", key: "kakuteiB" },
+            { name: "確定役合成", s1: "1/5461.3", s2: "-", s3: "-", s4: "-", s5: "-", s6: "-", key: "kakuteiSum" },
+            { name: "ロゴ発光(小)", s1: "29.2%", s2: "25.0%", s3: "31.3%", s4: "25.0%", s5: "33.3%", s6: "25.0%", key: "logoSRatio" },
+            { name: "ロゴ発光(大)", s1: "70.9%", s2: "75.0%", s3: "68.8%", s4: "75.0%", s5: "66.7%", s6: "75.0%", key: "logoLRatio" },
+            { name: "絶対の魔女", s1: "1/32474.0", s2: "-", s3: "-", s4: "-", s5: "-", s6: "-", key: "witchAbs" },
+            { name: "無限の魔女", s1: "1/28270.0", s2: "-", s3: "-", s4: "-", s5: "-", s6: "-", key: "witchInf" },
+            { name: "奇跡の魔女", s1: "1/29316.0", s2: "-", s3: "-", s4: "-", s5: "-", s6: "-", key: "witchMir" },
+            { name: "魔女合算", s1: "1/9972.0", s2: "-", s3: "-", s4: "-", s5: "-", s6: "-", key: "witchSum" }
+        ];
+
+        // ブラウザ保存関数
+        function saveData() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        }
+
+        // ブラウザ読み込み関数
+        function loadData() {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) {
+                try {
+                    const parsed = JSON.parse(saved);
+                    if (parsed && typeof parsed === 'object') {
+                        data.totalG = parsed.totalG || 0;
+                        if (parsed.counts) {
+                            Object.keys(data.counts).forEach(key => {
+                                if (parsed.counts[key] !== undefined) {
+                                    data.counts[key] = parsed.counts[key];
+                                }
+                            });
+                        }
+                    }
+                } catch (e) {
+                    console.error("Data load error", e);
+                }
+            }
+        }
+
+        function handleAction(key, val) {
+            data.counts[key] += val;
+            if(data.counts[key] < 0) data.counts[key] = 0;
+            saveData();
+            updateUI();
+            if(val > 0 && navigator.vibrate) navigator.vibrate(30);
+        }
+
+        function init() {
+            // 先にデータを読み込む
+            loadData();
+            
+            // UIパーツ作成
+            createCounters('grid-sub', subItems);
+            createCounters('grid-bonus', bonusItems);
+            createCounters('grid-logo', logoItems);
+            createCounters('grid-witch', witchItems);
+            renderTable();
+            
+            // 入力欄に値をセット
+            const gInput = document.getElementById('totalG');
+            gInput.value = data.totalG;
+
+            // イベント登録
+            gInput.addEventListener('input', () => {
+                data.totalG = parseInt(gInput.value) || 0;
+                saveData();
+                updateUI();
+            });
+            gInput.addEventListener('blur', () => {
+                saveData(); // フォーカスが外れたときにも確実に保存
+            });
+
+            document.getElementById('resetAll').onclick = () => {
+                if(confirm('全てのデータをリセットしますか？')) {
+                    data.totalG = 0;
+                    gInput.value = 0;
+                    Object.keys(data.counts).forEach(k => data.counts[k] = 0);
+                    saveData();
+                    updateUI();
+                }
+            };
+
+            // 初回表示反映
+            updateUI();
+        }
+
+        function createCounters(targetId, items) {
+            const container = document.getElementById(targetId);
+            container.innerHTML = '';
+            items.forEach(conf => {
+                const div = document.createElement('div');
+                div.className = `card p-2 flex flex-col items-center ${conf.border ? 'border border-purple-900/50' : ''}`;
+                div.innerHTML = `
+                    <span class="text-[10px] font-bold mb-1 ${conf.color} truncate w-full text-center">${conf.label}</span>
+                    <div class="flex items-center justify-between w-full gap-2">
+                        <button class="op-btn bg-gray-700 w-8 h-8 rounded-md text-xl font-bold" onclick="handleAction('${conf.key}', -1)">－</button>
+                        <div class="flex flex-col items-center flex-1">
+                            <span id="${conf.key}-count" class="text-2xl font-black ${conf.color} leading-none">0</span>
+                            <span id="${conf.key}-sub" class="text-[9px] text-yellow-500 font-bold mt-1 leading-none">-</span>
+                        </div>
+                        <button class="op-btn bg-blue-600 w-8 h-8 rounded-md text-xl font-bold" onclick="handleAction('${conf.key}', 1)">＋</button>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('stat-table-body');
+            tbody.innerHTML = '';
+            masterStats.forEach(stat => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="bg-gray-800 text-left font-bold whitespace-nowrap">${stat.name}</td>
+                    <td>${stat.s1}</td>
+                    <td>${stat.s2}</td>
+                    <td>${stat.s3}</td>
+                    <td>${stat.s4}</td>
+                    <td>${stat.s5}</td>
+                    <td class="bg-blue-900/30">${stat.s6}</td>
+                    <td id="live-${stat.key}" class="current-val highlight text-xs">-</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function updateUI() {
+            const logoSum = (data.counts.logoS || 0) + (data.counts.logoL || 0);
+            
+            // 各カウンターの数字更新
+            Object.keys(data.counts).forEach(key => {
+                const el = document.getElementById(`${key}-count`);
+                if(el) el.innerText = data.counts[key];
+                
+                const subEl = document.getElementById(`${key}-sub`);
+                if(subEl) {
+                    const item = [...subItems, ...bonusItems, ...logoItems, ...witchItems].find(i => i.key === key);
+                    if (item && item.type === "ratio") {
+                        subEl.innerText = logoSum > 0 ? ((data.counts[key] / logoSum) * 100).toFixed(1) + '%' : '-%';
+                    } else {
+                        subEl.innerText = (data.totalG > 0 && data.counts[key] > 0) ? '1/' + (data.totalG / data.counts[key]).toFixed(1) : '-';
+                    }
+                }
+            });
+
+            // 解析テーブル更新
+            masterStats.forEach(stat => {
+                const target = document.getElementById(`live-${stat.key}`);
+                if(!target) return;
+                let val = '-';
+
+                if (stat.key === 'bonusSum' || stat.key === 'bonusArtSum') {
+                    const sum = data.counts.bb + data.counts.rb;
+                    if(data.totalG > 0 && sum > 0) val = '1/' + (data.totalG / sum).toFixed(1);
+                } else if (stat.key === 'witchSum') {
+                    const sum = data.counts.witchAbs + data.counts.witchInf + data.counts.witchMir;
+                    if(data.totalG > 0 && sum > 0) val = '1/' + (data.totalG / sum).toFixed(1);
+                } else if (stat.key === 'suikaSum') {
+                    const sum = data.counts.suikaA + data.counts.suikaB + data.counts.suikaUnknown;
+                    if(data.totalG > 0 && sum > 0) val = '1/' + (data.totalG / sum).toFixed(1);
+                } else if (stat.key === 'coinSum') {
+                    const sum = data.counts.coinA + data.counts.coinB + data.counts.coinC + data.counts.coinUnknown;
+                    if(data.totalG > 0 && sum > 0) val = '1/' + (data.totalG / sum).toFixed(1);
+                } else if (stat.key === 'kakuteiSum') {
+                    const sum = data.counts.kakuteiA + data.counts.kakuteiB + data.counts.kakuteiUnknown;
+                    if(data.totalG > 0 && sum > 0) val = '1/' + (data.totalG / sum).toFixed(1);
+                } else if (stat.key === 'logoSRatio' || stat.key === 'logoLRatio') {
+                    if(logoSum > 0) {
+                        const count = stat.key === 'logoSRatio' ? data.counts.logoS : data.counts.logoL;
+                        val = ((count / logoSum) * 100).toFixed(1) + '%';
+                    }
+                } else {
+                    const count = data.counts[stat.key];
+                    if(data.totalG > 0 && count > 0) val = '1/' + (data.totalG / count).toFixed(1);
+                }
+                target.innerText = val;
+            });
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
