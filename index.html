@@ -6,7 +6,7 @@
     <title>Lうみねこのなく頃に2 小役カウンター</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #1a1a1a; color: #e5e7eb; font-family: sans-serif; }
+        body { background-color: #1a1a1a; color: #e5e7eb; font-family: sans-serif; overflow-x: hidden; }
         .card { background-color: #262626; border-radius: 0.75rem; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
         
         .title-base { color: #ffffff; }
@@ -33,11 +33,67 @@
         .highlight { background-color: rgba(251, 191, 36, 0.1); }
         
         .section-title { font-size: 0.7rem; color: #9ca3af; font-weight: bold; margin-bottom: 0.5rem; margin-top: 1rem; border-left: 2px solid #ef4444; padding-left: 0.5rem; }
+
+        /* スプラッシュ画面のスタイル */
+        #splash-screen {
+            position: fixed;
+            inset: 0;
+            background-color: #0f172a;
+            z-index: 9999;
+            display: none; /* 初期は非表示、JSで判定 */
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.5s ease-out, visibility 0.5s;
+        }
+        .splash-visible {
+            display: flex !important;
+        }
+        .thank-you-gradient {
+            background: linear-gradient(135deg, #1e3a8a 0%, #1e1b4b 100%);
+            border: 2px solid #3b82f6;
+        }
     </style>
 </head>
 <body class="p-4 pb-12">
 
+    <!-- 全画面スプラッシュ（初回のみ表示） -->
+    <div id="splash-screen">
+        <div class="max-w-md w-full p-8 text-center thank-you-gradient rounded-2xl shadow-2xl mx-4 border-blue-500">
+            <div class="mb-6">
+                <span class="bg-blue-600 text-white px-3 py-1 rounded-full text-xs font-bold mb-3 inline-block tracking-widest">ACKNOWLEDGEMENT</span>
+                <h2 class="text-2xl font-black mb-2 text-white italic">SPECIAL THANKS</h2>
+                <div class="h-1 w-16 bg-blue-400 mx-auto rounded-full"></div>
+            </div>
+            
+            <p class="text-base leading-relaxed text-white mb-4 font-bold">
+                素晴らしいツールの元を作成された <br>
+                <a href="https://x.com/divo_x_central/status/1991062726249177589" target="_blank" class="text-yellow-400 font-black underline decoration-2 underline-offset-4 hover:text-yellow-300">@divo_x_central 様</a> <br>
+                に、心よりの敬意と感謝を捧げます。
+            </p>
+
+            <div class="bg-black/40 p-4 rounded-lg mb-8 text-left border border-white/10">
+                <p class="text-xs text-blue-100 leading-relaxed italic">
+                    ※本ツールは、元作者様のロジックをそのままに、一部環境での「保存不具合」を修正しただけの有志による改善版です。
+                </p>
+            </div>
+
+            <button id="start-app" class="w-full bg-white text-blue-900 hover:bg-blue-50 font-black py-4 rounded-xl transition-all active:scale-95 shadow-xl">
+                同意してカウンターを使用する
+            </button>
+            
+            <p class="mt-6 text-[10px] text-blue-300 opacity-60">※次回以降、この画面は表示されません。</p>
+        </div>
+    </div>
+
+    <!-- メインコンテンツ -->
     <div id="main-content" class="max-w-4xl mx-auto">
+        <!-- 上部常時表示の感謝メッセージ -->
+        <div class="mb-4 text-center py-2 px-4 rounded-lg bg-blue-900/20 border border-blue-500/30">
+            <p class="text-[10px] text-blue-300 font-bold">
+                SPECIAL THANKS TO <a href="https://x.com/divo_x_central/status/1991062726249177589" target="_blank" class="text-yellow-500 underline decoration-1">@divo_x_central 様</a> (元制作者様)
+            </p>
+        </div>
+
         <h1 class="text-2xl font-bold mb-6 text-center title-base">
             Lうみねこの<span class="title-na">な</span>く頃に2 <br>
             <span class="text-lg text-gray-400 font-normal">設定判別カウンター</span>
@@ -96,7 +152,8 @@
     </div>
 
     <script>
-        const STORAGE_KEY = "umineko2_data_final";
+        const STORAGE_KEY = "umineko2_data_final_stable_v2";
+        const SPLASH_KEY = "umineko2_splash_seen"; // スプラッシュ既読管理用
 
         // 初期データ構造
         let data = {
@@ -168,30 +225,24 @@
             { name: "魔女合算", s1: "1/9972.0", s2: "-", s3: "-", s4: "-", s5: "-", s6: "-", key: "witchSum" }
         ];
 
-        // ブラウザ保存関数
         function saveData() {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) {}
         }
 
-        // ブラウザ読み込み関数
         function loadData() {
             const saved = localStorage.getItem(STORAGE_KEY);
             if (saved) {
                 try {
                     const parsed = JSON.parse(saved);
                     if (parsed && typeof parsed === 'object') {
-                        data.totalG = parsed.totalG || 0;
+                        data.totalG = Number(parsed.totalG) || 0;
                         if (parsed.counts) {
                             Object.keys(data.counts).forEach(key => {
-                                if (parsed.counts[key] !== undefined) {
-                                    data.counts[key] = parsed.counts[key];
-                                }
+                                if (parsed.counts[key] !== undefined) data.counts[key] = Number(parsed.counts[key]) || 0;
                             });
                         }
                     }
-                } catch (e) {
-                    console.error("Data load error", e);
-                }
+                } catch (e) {}
             }
         }
 
@@ -204,41 +255,48 @@
         }
 
         function init() {
-            // 先にデータを読み込む
             loadData();
-            
-            // UIパーツ作成
             createCounters('grid-sub', subItems);
             createCounters('grid-bonus', bonusItems);
             createCounters('grid-logo', logoItems);
             createCounters('grid-witch', witchItems);
             renderTable();
             
-            // 入力欄に値をセット
             const gInput = document.getElementById('totalG');
             gInput.value = data.totalG;
 
-            // イベント登録
-            gInput.addEventListener('input', () => {
+            const updateG = () => {
                 data.totalG = parseInt(gInput.value) || 0;
                 saveData();
                 updateUI();
-            });
-            gInput.addEventListener('blur', () => {
-                saveData(); // フォーカスが外れたときにも確実に保存
-            });
+            };
+            gInput.addEventListener('input', updateG);
+            gInput.addEventListener('change', updateG);
+            gInput.addEventListener('blur', updateG);
 
             document.getElementById('resetAll').onclick = () => {
                 if(confirm('全てのデータをリセットしますか？')) {
-                    data.totalG = 0;
-                    gInput.value = 0;
+                    data.totalG = 0; gInput.value = 0;
                     Object.keys(data.counts).forEach(k => data.counts[k] = 0);
-                    saveData();
-                    updateUI();
+                    saveData(); updateUI();
                 }
             };
 
-            // 初回表示反映
+            // スプラッシュ画面の表示制御
+            const splashSeen = localStorage.getItem(SPLASH_KEY);
+            const splash = document.getElementById('splash-screen');
+            if (!splashSeen) {
+                splash.classList.add('splash-visible');
+            }
+
+            document.getElementById('start-app').onclick = () => {
+                localStorage.setItem(SPLASH_KEY, "true");
+                splash.classList.add('opacity-0');
+                setTimeout(() => {
+                    splash.classList.remove('splash-visible');
+                }, 500);
+            };
+
             updateUI();
         }
 
@@ -270,11 +328,7 @@
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
                     <td class="bg-gray-800 text-left font-bold whitespace-nowrap">${stat.name}</td>
-                    <td>${stat.s1}</td>
-                    <td>${stat.s2}</td>
-                    <td>${stat.s3}</td>
-                    <td>${stat.s4}</td>
-                    <td>${stat.s5}</td>
+                    <td>${stat.s1}</td><td>${stat.s2}</td><td>${stat.s3}</td><td>${stat.s4}</td><td>${stat.s5}</td>
                     <td class="bg-blue-900/30">${stat.s6}</td>
                     <td id="live-${stat.key}" class="current-val highlight text-xs">-</td>
                 `;
@@ -284,12 +338,9 @@
 
         function updateUI() {
             const logoSum = (data.counts.logoS || 0) + (data.counts.logoL || 0);
-            
-            // 各カウンターの数字更新
             Object.keys(data.counts).forEach(key => {
                 const el = document.getElementById(`${key}-count`);
                 if(el) el.innerText = data.counts[key];
-                
                 const subEl = document.getElementById(`${key}-sub`);
                 if(subEl) {
                     const item = [...subItems, ...bonusItems, ...logoItems, ...witchItems].find(i => i.key === key);
@@ -301,12 +352,10 @@
                 }
             });
 
-            // 解析テーブル更新
             masterStats.forEach(stat => {
                 const target = document.getElementById(`live-${stat.key}`);
                 if(!target) return;
                 let val = '-';
-
                 if (stat.key === 'bonusSum' || stat.key === 'bonusArtSum') {
                     const sum = data.counts.bb + data.counts.rb;
                     if(data.totalG > 0 && sum > 0) val = '1/' + (data.totalG / sum).toFixed(1);
